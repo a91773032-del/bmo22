@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>مغامرة الأصدقاء - لعبة تعاونية أونلاين</title>
+    <!-- تحميل Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تحميل مكتبة Tone.js للمؤثرات الصوتية -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- خط القاهرة العربي العصري -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            background-color: #0f172a;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .btn-3d {
+            transition: all 0.1s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35);
+        }
+        .btn-3d:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+        }
+        .touch-btn {
+            background: rgba(255, 255, 255, 0.18);
+            backdrop-filter: blur(6px);
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            transition: background 0.1s, transform 0.1s;
+        }
+        .touch-btn:active, .touch-btn.active {
+            background: rgba(255, 255, 255, 0.45);
+            transform: scale(0.92);
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .floating {
+            animation: float 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="text-white h-screen w-screen relative select-none">
+
+    <!-- حاوية اللعبة الرئيسية -->
+    <div id="game-container" class="relative w-full h-full">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- شريط المعلومات العلوي (HUD) أثناء اللعب -->
+        <div id="hud" class="hidden absolute top-0 left-0 right-0 p-3 md:p-4 flex flex-wrap justify-between items-start gap-2 pointer-events-none z-10">
+            <!-- حالة اللاعبين -->
+            <div class="flex flex-col sm:flex-row gap-2 sm:gap-4 bg-slate-900/80 backdrop-blur-md p-2.5 rounded-2xl border border-slate-700/80 shadow-xl">
+                <!-- اللاعب 1 (الأزرق - الفارس) -->
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-black text-lg shadow-md border border-cyan-200">
+                        🛡️
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-xs font-bold text-cyan-300">اللاعب 1 (المضيف)</span>
+                            <span id="p1-you-badge" class="hidden text-[10px] bg-cyan-500/30 text-cyan-200 px-1.5 py-0.5 rounded-md border border-cyan-400/50">أنت</span>
+                        </div>
+                        <div class="w-28 sm:w-32 h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-600 mt-1">
+                            <div id="p1-hp-bar" class="h-full bg-gradient-to-l from-cyan-400 to-blue-500 transition-all duration-200" style="width: 100%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="hidden sm:block w-px bg-slate-700"></div>
+
+                <!-- اللاعب 2 (البرتقالي - الرامي) -->
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center font-black text-lg shadow-md border border-amber-200">
+                        🏹
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span id="p2-status-text" class="text-xs font-bold text-amber-300">في انتظار الصديق...</span>
+                            <span id="p2-you-badge" class="hidden text-[10px] bg-amber-500/30 text-amber-200 px-1.5 py-0.5 rounded-md border border-amber-400/50">أنت</span>
+                        </div>
+                        <div class="w-28 sm:w-32 h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-600 mt-1">
+                            <div id="p2-hp-bar" class="h-full bg-gradient-to-l from-amber-400 to-orange-500 transition-all duration-200" style="width: 100%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- شريط صحة الوحش العملاق (يظهر عند الاقتراب من الساحة) -->
+            <div id="boss-hud" class="hidden flex-1 max-w-md mx-auto bg-slate-900/90 backdrop-blur-md p-2.5 rounded-2xl border-2 border-rose-500/70 shadow-2xl">
+                <div class="flex justify-between items-center mb-1 px-1">
+                    <span class="text-xs sm:text-sm font-black text-rose-400 flex items-center gap-1">
+                        👹 حارس القلعة المظلم
+                    </span>
+                    <span id="boss-shield-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-purple-600/80 text-purple-100 animate-pulse">
+                        🛡️ الدرع نشط! قفا على الزرين لكسره
+                    </span>
+                </div>
+                <div class="w-full h-4 bg-slate-800 rounded-full overflow-hidden border border-rose-900">
+                    <div id="boss-hp-bar" class="h-full bg-gradient-to-l from-rose-500 via-red-600 to-purple-700 transition-all duration-200" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <!-- معلومات الغرفة وأزرار سريعة -->
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <button id="copy-room-hud-btn" class="bg-slate-900/85 hover:bg-slate-800 text-emerald-300 border border-emerald-500/40 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-lg transition">
+                    <span>كود الغرفة:</span>
+                    <span id="hud-room-code" class="font-mono text-base text-white tracking-wider">----</span>
+                    <span>📋</span>
+                </button>
+                <button id="sound-toggle-btn" class="bg-slate-900/85 hover:bg-slate-800 text-white border border-slate-700 p-2 rounded-xl text-base shadow-lg transition" title="تشغيل/كتم الصوت">
+                    🔊
+                </button>
+            </div>
+        </div>
+
+        <!-- أزرار التحكم باللمس للهواتف والأجهزة اللوحية -->
+        <div id="touch-controls" class="hidden absolute bottom-4 left-4 right-4 flex justify-between items-end pointer-events-none z-20">
+            <!-- أزرار الحركة يمين ويسار -->
+            <div class="flex gap-3 pointer-events-auto" dir="ltr">
+                <button id="btn-left" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-3xl shadow-lg">
+                    ⬅️
+                </button>
+                <button id="btn-right" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-3xl shadow-lg">
+                    ➡️
+                </button>
+            </div>
+
+            <!-- أزرار القفز والهجوم -->
+            <div class="flex gap-3 pointer-events-auto">
+                <button id="btn-attack" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-2xl sm:text-3xl bg-rose-500/30 border-rose-400/60 shadow-lg">
+                    ⚔️
+                </button>
+                <button id="btn-jump" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-2xl sm:text-3xl bg-cyan-500/30 border-cyan-400/60 shadow-lg">
+                    ⬆️
+                </button>
+            </div>
+        </div>
+
+        <!-- شاشة البداية والاتصال أونلاين (Lobby) -->
+        <div id="lobby-screen" class="absolute inset-0 bg-gradient-to-b from-slate-900/95 via-indigo-950/95 to-slate-900/95 backdrop-blur-md flex items-center justify-center p-4 z-30 overflow-y-auto">
+            <div class="max-w-lg w-full bg-slate-800/90 border-2 border-indigo-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl text-center my-auto">
+                <div class="inline-flex items-center justify-center gap-3 text-4xl sm:text-5xl mb-3 floating">
+                    <span>🛡️</span>
+                    <span>⚔️</span>
+                    <span>🏹</span>
+                </div>
+                <h1 class="text-3xl sm:text-4xl font-black bg-gradient-to-l from-cyan-300 via-white to-amber-300 bg-clip-text text-transparent mb-2">
+                    مغامرة الأصدقاء
+                </h1>
+                <p class="text-slate-300 text-sm sm:text-base mb-6 leading-relaxed">
+                    العب مع صديقك أونلاين من جهازين مختلفين! تعاونا لفتح الجسور، تخطي العقبات، وهزيمة الوحش العملاق معاً.
+                </p>
+
+                <!-- حالة الاتصال بالخادم -->
+                <div id="auth-status" class="mb-5 text-xs font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/30 py-2 px-3 rounded-xl">
+                    ⏳ جاري الاتصال بخادم اللعب الجماعي...
+                </div>
+
+                <!-- أزرار إنشاء أو الانضمام لغرفة -->
+                <div id="lobby-actions" class="space-y-4 opacity-50 pointer-events-none transition-opacity duration-300">
+                    <!-- زر إنشاء غرفة جديدة -->
+                    <button id="create-room-btn" class="btn-3d w-full py-4 px-6 rounded-2xl bg-gradient-to-l from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-lg sm:text-xl flex items-center justify-center gap-2">
+                        <span>🚀 إنشاء غرفة جديدة (لاعب 1)</span>
+                    </button>
+
+                    <div class="relative flex py-2 items-center">
+                        <div class="flex-grow border-t border-slate-600"></div>
+                        <span class="flex-shrink mx-4 text-slate-400 text-xs font-bold">أو انضم لغرفة صديقك</span>
+                        <div class="flex-grow border-t border-slate-600"></div>
+                    </div>
+
+                    <!-- إدخال كود الغرفة للانضمام -->
+                    <div class="flex flex-col sm:flex-row gap-2.5">
+                        <input id="join-code-input" type="text" maxlength="6" placeholder="أدخل كود الغرفة (مثال: A7B2)"
+                            class="flex-1 bg-slate-900/90 border-2 border-slate-600 focus:border-amber-400 rounded-2xl px-4 py-3.5 text-center font-mono text-lg uppercase tracking-widest text-white placeholder-slate-500 outline-none transition">
+                        <button id="join-room-btn" class="btn-3d py-3.5 px-6 rounded-2xl bg-gradient-to-l from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-black text-base sm:text-lg whitespace-nowrap">
+                            🤝 انضمام (لاعب 2)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- تعليمات التحكم السريعة -->
+                <div class="mt-6 pt-5 border-t border-slate-700/80 grid grid-cols-2 gap-3 text-right text-xs text-slate-300">
+                    <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
+                        <div class="font-bold text-cyan-300 mb-1">💻 التحكم بالكيبورد:</div>
+                        <div>الحركة: الأسهم أو A / D</div>
+                        <div>القفز: مسافة (Space) أو W</div>
+                        <div>الهجوم: F أو Z أو Enter</div>
+                    </div>
+                    <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
+                        <div class="font-bold text-amber-300 mb-1">📱 التحكم بالهاتف:</div>
+                        <div>أزرار لمس مخصصة تظهر تلقائياً على الشاشة للتحرك والقفز والهجوم!</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- شاشة انتظار الصديق بعد إنشاء الغرفة -->
+        <div id="waiting-modal" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+            <div class="max-w-md w-full bg-slate-800 border-2 border-cyan-500/50 rounded-3xl p-6 text-center shadow-2xl">
+                <div class="text-4xl mb-2 animate-bounce">📡</div>
+                <h2 class="text-2xl font-black text-white mb-2">الغرفة جاهزة!</h2>
+                <p class="text-slate-300 text-sm mb-4">
+                    أرسل هذا الكود أو الرابط لصديقك ليدخل معك فوراً من جهازه:
+                </p>
+
+                <div class="bg-slate-950 border border-cyan-500/40 rounded-2xl p-4 mb-4">
+                    <div class="text-xs text-slate-400 mb-1">كود الغرفة السري</div>
+                    <div id="display-room-code" class="font-mono text-3xl sm:text-4xl font-black tracking-widest text-cyan-300 select-all">
+                        ----
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-2.5 mb-4">
+                    <button id="copy-link-btn" class="btn-3d flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2">
+                        <span>🔗 نسخ رابط الدعوة</span>
+                    </button>
+                    <button id="copy-code-btn" class="btn-3d flex-1 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm flex items-center justify-center gap-2">
+                        <span>📋 نسخ الكود فقط</span>
+                    </button>
+                </div>
+
+                <button id="start-solo-practice-btn" class="text-xs text-slate-400 hover:text-white underline transition">
+                    ابدأ التحرك الآن ريثما ينضم صديقك ←
+                </button>
+            </div>
+        </div>
+
+        <!-- شاشة الفوز أو الخسارة -->
+        <div id="end-modal" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-40">
+            <div class="max-w-md w-full bg-slate-800 border-2 border-amber-400/60 rounded-3xl p-7 text-center shadow-2xl">
+                <div id="end-icon" class="text-6xl mb-3">🏆</div>
+                <h2 id="end-title" class="text-3xl font-black text-white mb-2">انتصار أسطوري!</h2>
+                <p id="end-desc" class="text-slate-300 text-sm sm:text-base mb-6">
+                    لقد تعاونتما بذكاء وشجاعة وهزمتما حارس القلعة المظلم!
+                </p>
+                <button id="restart-game-btn" class="btn-3d w-full py-4 px-6 rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-black text-lg">
+                    🔄 العبوا مرة أخرى
+                </button>
+            </div>
+        </div>
+
+        <!-- إشعار منبثق (Toast Notification) بديل لـ alert() -->
+        <div id="toast-box" class="hidden fixed top-20 left-1/2 -translate-x-1/2 bg-slate-900/95 text-white border border-cyan-400/60 px-5 py-3 rounded-2xl shadow-2xl z-50 text-sm font-bold flex items-center gap-2 transition-all">
+            <span id="toast-icon">✨</span>
+            <span id="toast-msg">رسالة تنبيه</span>
+        </div>
+    </div>
+
+    <!-- كود اللعبة والربط السحابي أونلاين -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. إعدادات Firebase والمصادقة (قواعد صارمة)
+        // ==========================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'coop-adventure-default';
+        let firebaseConfig = {};
+        try {
+            firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        } catch (e) {
+            console.error("خطأ في قراءة إعدادات Firebase:", e);
+        }
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let currentUser = null;
+        let roomId = null;
+        let playerRole = null; // 'p1' (المضيف) أو 'p2' (الضيف)
+        let roomUnsubscribe = null;
+        let lastSyncTime = 0;
+        const SYNC_INTERVAL = 55; // مزامنة كل 55 مللي ثانية لسلاسة فائقة
+
+        // ==========================================
+        // 2. نظام الصوت التوليدي (Tone.js) بدون روابط خارجية
+        // ==========================================
+        let soundEnabled = true;
+        let synth = null;
+        let polySynth = null;
+
+        function initAudio() {
+            if (!synth && typeof Tone !== 'undefined') {
+                Tone.start();
+                synth = new Tone.Synth({
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.01, decay: 0.1, sustain: 0.05, release: 0.2 }
+                }).toDestination();
+                polySynth = new Tone.PolySynth(Tone.Synth).toDestination();
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                if (!synth) return;
+                const now = Tone.now();
+                if (type === 'jump') {
+                    synth.triggerAttackRelease("C4", "16n", now);
+                    synth.triggerAttackRelease("G4", "16n", now + 0.05);
+                } else if (type === 'attack') {
+                    synth.triggerAttackRelease("E5", "32n", now);
+                } else if (type === 'switch') {
+                    synth.triggerAttackRelease("A4", "16n", now);
+                    synth.triggerAttackRelease("E5", "8n", now + 0.08);
+                } else if (type === 'hit') {
+                    synth.triggerAttackRelease("C2", "8n", now);
+                } else if (type === 'bossHit') {
+                    synth.triggerAttackRelease("G2", "16n", now);
+                    synth.triggerAttackRelease("D2", "16n", now + 0.05);
+                } else if (type === 'win') {
+                    polySynth.triggerAttackRelease(["C4", "E4", "G4", "C5"], "4n", now);
+                }
+            } catch (err) {
+                // تجاهل أخطاء الصوت قبل تفاعل المستخدم
+            }
+        }
+
+        // ==========================================
+        // 3. عناصر واجهة المستخدم والإشعارات
+        // ==========================================
+        const lobbyScreen = document.getElementById('lobby-screen');
+        const waitingModal = document.getElementById('waiting-modal');
+        const endModal = document.getElementById('end-modal');
+        const hud = document.getElementById('hud');
+        const touchControls = document.getElementById('touch-controls');
+        const authStatus = document.getElementById('auth-status');
+        const lobbyActions = document.getElementById('lobby-actions');
+        const toastBox = document.getElementById('toast-box');
+        const toastMsg = document.getElementById('toast-msg');
+        const toastIcon = document.getElementById('toast-icon');
+
+        let toastTimeout = null;
+        function showToast(msg, icon = '✨') {
+            toastMsg.textContent = msg;
+            toastIcon.textContent = icon;
+            toastBox.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastBox.classList.add('hidden');
+            }, 3500);
+        }
+
+        // دالة نسخ النصوص المتوافقة مع iFrame
+        function copyToClipboard(text, successMessage) {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            textArea.style.left = "-9999px";
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMessage, '📋');
+            } catch (err) {
+                showToast('تعذر النسخ تلقائياً، انسخ الكود يدوياً: ' + text, '⚠️');
+            }
+            document.body.removeChild(textArea);
+        }
+
+        // ==========================================
+        // 4. إعداد عالم اللعبة والفيزياء (2D Platformer)
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const GRAVITY = 0.62;
+        const WORLD_WIDTH = 3600;
+        const WORLD_HEIGHT = 900;
+
+        // حالة اللعبة المشتركة والمحلية
+        const gameState = {
+            status: 'lobby', // lobby, playing, victory, gameover
+            p2Joined: false,
+            cameraX: 0,
+            cameraY: 0,
+            shake: 0,
+            particles: [],
+            projectiles: [],
+            p1: {
+                x: 120, y: 600, vx: 0, vy: 0,
+                w: 42, h: 54,
+                hp: 100, maxHp: 100,
+                facing: 1, grounded: false,
+                attackCooldown: 0, isAttacking: false,
+                invuln: 0, color: '#06b6d4'
+            },
+            p2: {
+                x: 180, y: 600, vx: 0, vy: 0,
+                w: 42, h: 54,
+                hp: 100, maxHp: 100,
+                facing: 1, grounded: false,
+                attackCooldown: 0, isAttacking: false,
+                invuln: 0, color: '#f59e0b'
+            },
+            // أزرار التعاون التفاعلية
+            switches: {
+                bridge1: { x: 560, y: 682, w: 50, h: 18, active: false, label: 'زر الجسر 1' },
+                gate1: { x: 1280, y: 502, w: 50, h: 18, active: false, label: 'زر البوابة' },
+                bossLeft: { x: 2680, y: 682, w: 55, h: 18, active: false, label: 'كاسر الدرع الأيسر' },
+                bossRight: { x: 3360, y: 682, w: 55, h: 18, active: false, label: 'كاسر الدرع الأيمن' }
+            },
+            // الوحش العملاق في نهاية المرحلة
+            boss: {
+                x: 3020, y: 530, w: 120, h: 170,
+                vx: -2.2, vy: 0,
+                hp: 300, maxHp: 300,
+                shielded: true,
+                shieldTimer: 0,
+                attackTimer: 0,
+                facing: -1,
+                hitFlash: 0,
+                active: false
+            }
+        };
+
+        // منصات المرحلة وعقباتها
+        const staticPlatforms = [
+            // الأرضية الأولى
+            { x: 0, y: 700, w: 720, h: 200, type: 'ground' },
+            // منصة مرتفعة للقفز
+            { x: 340, y: 580, w: 150, h: 24, type: 'stone' },
+            // حفرة الحمم البركانية الأولى (من 720 إلى 980) -> يغطيها الجسر التعاوني 1
+            // الجزيرة الوسطى
+            { x: 980, y: 700, w: 680, h: 200, type: 'ground' },
+            { x: 1120, y: 590, w: 120, h: 24, type: 'stone' },
+            { x: 1240, y: 520, w: 130, h: 24, type: 'stone' }, // فوقها زر البوابة
+            // حفرة الحمم الثانية (من 1660 إلى 1860)
+            { x: 1710, y: 610, w: 100, h: 22, type: 'stone' },
+            // منطقة التسلق قبل الوحش
+            { x: 1860, y: 700, w: 580, h: 200, type: 'ground' },
+            { x: 2020, y: 590, w: 140, h: 24, type: 'stone' },
+            { x: 2220, y: 490, w: 140, h: 24, type: 'stone' },
+            // ساحة معركة الوحش العملاق
+            { x: 2520, y: 700, w: 1050, h: 200, type: 'boss_arena' },
+            { x: 2740, y: 560, w: 140, h: 22, type: 'stone' },
+            { x: 3200, y: 560, w: 140, h: 22, type: 'stone' }
+        ];
+
+        // الجسور والبوابات الديناميكية التي تفتح بالتعاون
+        const dynamicObstacles = [
+            {
+                id: 'bridge1',
+                x: 720, y: 700, w: 260, h: 26,
+                type: 'bridge',
+                trigger: 'bridge1'
+            },
+            {
+                id: 'gate1',
+                x: 1540, y: 460, w: 34, h: 240,
+                type: 'gate',
+                trigger: 'gate1'
+            }
+        ];
+
+        // مناطق الخطر (الحمم البركانية)
+        const lavaZones = [
+            { x: 720, y: 820, w: 260, h: 80 },
+            { x: 1660, y: 820, w: 200, h: 80 },
+            { x: 2440, y: 820, w: 80, h: 80 }
+        ];
+
+        // ==========================================
+        // 5. مدخلات التحكم (كيبورد + لمس)
+        // ==========================================
+        const keys = { left: false, right: false, jump: false, attack: false };
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+                if (!keys.jump) triggerJump();
+                keys.jump = true;
+            }
+            if (e.code === 'KeyF' || e.code === 'KeyZ' || e.code === 'Enter') {
+                if (!keys.attack) triggerAttack();
+                keys.attack = true;
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') keys.jump = false;
+            if (e.code === 'KeyF' || e.code === 'KeyZ' || e.code === 'Enter') keys.attack = false;
+        });
+
+        // ربط أزرار اللمس
+        function bindTouchButton(id, keyName, onPressAction = null) {
+            const btn = document.getElementById(id);
+            const start = (e) => {
+                e.preventDefault();
+                btn.classList.add('active');
+                keys[keyName] = true;
+                if (onPressAction) onPressAction();
+            };
+            const end = (e) => {
+                e.preventDefault();
+                btn.classList.remove('active');
+                keys[keyName] = false;
+            };
+            btn.addEventListener('touchstart', start, { passive: false });
+            btn.addEventListener('touchend', end, { passive: false });
+            btn.addEventListener('mousedown', start);
+            btn.addEventListener('mouseup', end);
+            btn.addEventListener('mouseleave', end);
+        }
+
+        bindTouchButton('btn-left', 'left');
+        bindTouchButton('btn-right', 'right');
+        bindTouchButton('btn-jump', 'jump', triggerJump);
+        bindTouchButton('btn-attack', 'attack', triggerAttack);
+
+        function getMyPlayer() {
+            return playerRole === 'p2' ? gameState.p2 : gameState.p1;
+        }
+
+        function triggerJump() {
+            if (gameState.status !== 'playing') return;
+            const me = getMyPlayer();
+            if (me.grounded) {
+                me.vy = -14.5;
+                me.grounded = false;
+                playSound('jump');
+                spawnParticles(me.x + me.w / 2, me.y + me.h, '#ffffff', 8);
+            }
+        }
+
+        function triggerAttack() {
+            if (gameState.status !== 'playing') return;
+            const me = getMyPlayer();
+            if (me.attackCooldown <= 0) {
+                me.isAttacking = true;
+                me.attackCooldown = 22;
+                playSound('attack');
+
+                // إطلاق مقذوف طاقة سحري (اللاعب 1 موجة سيف زرقاء، اللاعب 2 سهم ناري برتقالي)
+                const proj = {
+                    owner: playerRole,
+                    x: me.facing === 1 ? me.x + me.w : me.x - 24,
+                    y: me.y + 18,
+                    vx: me.facing * 12,
+                    vy: 0,
+                    w: 26,
+                    h: 14,
+                    life: 45,
+                    color: playerRole === 'p1' ? '#38bdf8' : '#fb923c'
+                };
+                gameState.projectiles.push(proj);
+                syncAttackEvent(proj);
+            }
+        }
+
+        // ==========================================
+        // 6. منطق الفيزياء والتعاون والوحش
+        // ==========================================
+        function spawnParticles(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                gameState.particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 7,
+                    vy: (Math.random() - 1) * 6,
+                    size: Math.random() * 5 + 2,
+                    color,
+                    life: 25 + Math.random() * 15
+                });
+            }
+        }
+
+        function rectIntersect(a, b) {
+            return a.x < b.x + b.w &&
+                   a.x + a.w > b.x &&
+                   a.y < b.y + b.h &&
+                   a.y + a.h > b.y;
+        }
+
+        function updateMyPhysics() {
+            const me = getMyPlayer();
+            if (me.hp <= 0) return;
+
+            // الحركة الأفقية
+            const speed = 5.6;
+            if (keys.left) {
+                me.vx = -speed;
+                me.facing = -1;
+            } else if (keys.right) {
+                me.vx = speed;
+                me.facing = 1;
+            } else {
+                me.vx *= 0.78;
+                if (Math.abs(me.vx) < 0.2) me.vx = 0;
+            }
+
+            if (me.attackCooldown > 0) me.attackCooldown--;
+            if (me.attackCooldown < 12) me.isAttacking = false;
+            if (me.invuln > 0) me.invuln--;
+
+            // تطبيق السرعة الأفقية وفحص التصادم
+            me.x += me.vx;
+            if (me.x < 0) me.x = 0;
+            if (me.x + me.w > WORLD_WIDTH) me.x = WORLD_WIDTH - me.w;
+
+            const allSolids = [...staticPlatforms];
+            dynamicObstacles.forEach(obs => {
+                const isOpen = gameState.switches[obs.trigger]?.active;
+                if (obs.type === 'bridge' && isOpen) allSolids.push(obs);
+                if (obs.type === 'gate' && !isOpen) allSolids.push(obs);
+            });
+
+            // تصادم أفقي
+            for (const plat of allSolids) {
+                if (rectIntersect(me, plat)) {
+                    if (me.vx > 0) me.x = plat.x - me.w;
+                    else if (me.vx < 0) me.x = plat.x + plat.w;
+                }
+            }
+
+            // الجاذبية والحركة الرأسية
+            me.vy += GRAVITY;
+            me.y += me.vy;
+            me.grounded = false;
+
+            for (const plat of allSolids) {
+                if (rectIntersect(me, plat)) {
+                    if (me.vy > 0) {
+                        me.y = plat.y - me.h;
+                        me.vy = 0;
+                        me.grounded = true;
+                    } else if (me.vy < 0) {
+                        me.y = plat.y + plat.h;
+                        me.vy = 0;
+                    }
+                }
+            }
+
+            // السقوط في الحمم البركانية -> إعادة إحياء عند أقرب نقطة آمنة
+            for (const lava of lavaZones) {
+                if (rectIntersect(me, lava) || me.y > WORLD_HEIGHT) {
+                    takeDamage(me, 20);
+                    spawnParticles(me.x + 20, me.y + 20, '#ef4444', 18);
+                    // إرجاع اللاعب لأقرب نقطة آمنة قبل الحفرة
+                    if (me.x < 1000) { me.x = 640; me.y = 620; }
+                    else if (me.x < 1900) { me.x = 1580; me.y = 620; }
+                    else { me.x = 2320; me.y = 420; }
+                    me.vy = 0;
+                }
+            }
+        }
+
+        function takeDamage(player, amount) {
+            if (player.invuln > 0) return;
+            player.hp = Math.max(0, player.hp - amount);
+            player.invuln = 45;
+            gameState.shake = 10;
+            playSound('hit');
+
+            // إذا سقط أحد اللاعبين، يمكن لصديقه إنقاذه بالاقتراب منه!
+            if (player.hp === 0) {
+                showToast('أحد الأبطال سقط! اقترب منه لإنعاشه فوراً!', '🚑');
+            }
+        }
+
+        // تحديث المنطق المشترك (يقوده المضيف p1 وتتم مزامنته)
+        function updateSharedLogic() {
+            const p1 = gameState.p1;
+            const p2 = gameState.p2;
+
+            // آلية الإنعاش التعاوني: إذا اقترب اللاعب الحي من صديقه الساقط يعيد له الحياة!
+            if (p1.hp === 0 && p2.hp > 0 && Math.hypot(p1.x - p2.x, p1.y - p2.y) < 70) {
+                p1.hp = 60;
+                spawnParticles(p1.x + 20, p1.y + 20, '#22c55e', 20);
+                playSound('switch');
+                showToast('تم إنعاش اللاعب 1 بفضل التعاون!', '💚');
+            }
+            if (p2.hp === 0 && p1.hp > 0 && Math.hypot(p1.x - p2.x, p1.y - p2.y) < 70) {
+                p2.hp = 60;
+                spawnParticles(p2.x + 20, p2.y + 20, '#22c55e', 20);
+                playSound('switch');
+                showToast('تم إنعاش اللاعب 2 بفضل التعاون!', '💚');
+            }
+
+            // فحص نهاية اللعبة إذا سقط كلا اللاعبين معاً
+            if (p1.hp <= 0 && p2.hp <= 0 && gameState.status === 'playing') {
+                gameState.status = 'gameover';
+                showEndScreen(false);
+            }
+
+            // تحديث الأزرار الأرضية التعاونية
+            Object.keys(gameState.switches).forEach(key => {
+                const sw = gameState.switches[key];
+                const hitbox = { x: sw.x - 5, y: sw.y - 12, w: sw.w + 10, h: sw.h + 15 };
+                const p1On = p1.hp > 0 && rectIntersect(p1, hitbox);
+                const p2On = p2.hp > 0 && rectIntersect(p2, hitbox);
+                const nowActive = p1On || p2On;
+
+                if (nowActive && !sw.active) {
+                    playSound('switch');
+                    spawnParticles(sw.x + sw.w / 2, sw.y, '#4ade80', 12);
+                }
+                sw.active = nowActive;
+            });
+
+            // تفعيل الوحش عند دخول أي لاعب لساحة المعركة
+            const boss = gameState.boss;
+            if (p1.x > 2500 || p2.x > 2500) {
+                boss.active = true;
+                document.getElementById('boss-hud').classList.remove('hidden');
+            }
+
+            if (boss.active && boss.hp > 0) {
+                // كسر درع الوحش يتطلب الوقوف على زري الساحة معاً (أو إذا كان اللاعب يلعب بمفرده مؤقتاً زر واحد يكفي)
+                const bothSwitches = gameState.p2Joined
+                    ? (gameState.switches.bossLeft.active && gameState.switches.bossRight.active)
+                    : (gameState.switches.bossLeft.active || gameState.switches.bossRight.active);
+
+                if (bothSwitches && boss.shielded) {
+                    boss.shielded = false;
+                    boss.shieldTimer = 300; // الدرع ينكسر لمدة 5 ثوانٍ للهجوم!
+                    playSound('switch');
+                    spawnParticles(boss.x + boss.w / 2, boss.y + boss.h / 2, '#a855f7', 30);
+                    showToast('انكسر درع الوحش! هاجماه بكل قوتكما الآن!', '⚡');
+                }
+
+                if (!boss.shielded) {
+                    boss.shieldTimer--;
+                    if (boss.shieldTimer <= 0) {
+                        boss.shielded = true;
+                    }
+                }
+
+                // حركة الوحش وهجماته
+                boss.x += boss.vx;
+                if (boss.x < 2620) { boss.x = 2620; boss.vx = Math.abs(boss.vx); boss.facing = 1; }
+                if (boss.x + boss.w > 3460) { boss.x = 3460 - boss.w; boss.vx = -Math.abs(boss.vx); boss.facing = -1; }
+
+                if (boss.hitFlash > 0) boss.hitFlash--;
+
+                // تصادم الوحش مع اللاعبين
+                if (rectIntersect(p1, boss)) takeDamage(p1, 15);
+                if (rectIntersect(p2, boss)) takeDamage(p2, 15);
+
+                // هجوم كرات النار من الوحش
+                boss.attackTimer++;
+                if (boss.attackTimer > 110) {
+                    boss.attackTimer = 0;
+                    const target = (Math.random() > 0.5 && p2.hp > 0) ? p2 : p1;
+                    const dir = target.x < boss.x ? -1 : 1;
+                    gameState.projectiles.push({
+                        owner: 'boss',
+                        x: boss.x + boss.w / 2,
+                        y: boss.y + 85,
+                        vx: dir * 6.5,
+                        vy: 0,
+                        w: 24,
+                        h: 24,
+                        life: 90,
+                        color: '#f43f5e'
+                    });
+                }
+            }
+
+            // تحديث المقذوفات
+            for (let i = gameState.projectiles.length - 1; i >= 0; i--) {
+                const proj = gameState.projectiles[i];
+                proj.x += proj.vx;
+                proj.y += proj.vy;
+                proj.life--;
+
+                // إصابة الوحش
+                if ((proj.owner === 'p1' || proj.owner === 'p2') && boss.active && boss.hp > 0 && rectIntersect(proj, boss)) {
+                    proj.life = 0;
+                    if (boss.shielded) {
+                        spawnParticles(proj.x, proj.y, '#c084fc', 8);
+                        showToast('درع الوحش يعكس الهجمات! قفا على الزرين لكسر الدرع!', '🛡️');
+                    } else {
+                        boss.hp = Math.max(0, boss.hp - 22);
+                        boss.hitFlash = 8;
+                        gameState.shake = 6;
+                        playSound('bossHit');
+                        spawnParticles(proj.x, proj.y, '#fbbf24', 15);
+
+                        if (boss.hp === 0 && gameState.status === 'playing') {
+                            gameState.status = 'victory';
+                            playSound('win');
+                            spawnParticles(boss.x + boss.w / 2, boss.y + boss.h / 2, '#facc15', 50);
+                            showEndScreen(true);
+                        }
+                    }
+                }
+
+                // إصابة اللاعبين من مقذوفات الوحش
+                if (proj.owner === 'boss') {
+                    if (p1.hp > 0 && rectIntersect(proj, p1)) {
+                        takeDamage(p1, 15);
+                        proj.life = 0;
+                    } else if (p2.hp > 0 && rectIntersect(proj, p2)) {
+                        takeDamage(p2, 15);
+                        proj.life = 0;
+                    }
+                }
+
+                if (proj.life <= 0) {
+                    gameState.projectiles.splice(i, 1);
+                }
+            }
+        }
+
+        function updateParticles() {
+            for (let i = gameState.particles.length - 1; i >= 0; i--) {
+                const pt = gameState.particles[i];
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.vy += 0.2;
+                pt.life--;
+                if (pt.life <= 0) gameState.particles.splice(i, 1);
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('p1-hp-bar').style.width = `${(gameState.p1.hp / gameState.p1.maxHp) * 100}%`;
+            document.getElementById('p2-hp-bar').style.width = `${(gameState.p2.hp / gameState.p2.maxHp) * 100}%`;
+
+            if (gameState.p2Joined) {
+                document.getElementById('p2-status-text').textContent = 'اللاعب 2 (الضيف)';
+            }
+
+            if (gameState.boss.active) {
+                document.getElementById('boss-hp-bar').style.width = `${(gameState.boss.hp / gameState.boss.maxHp) * 100}%`;
+                const badge = document.getElementById('boss-shield-badge');
+                if (gameState.boss.shielded) {
+                    badge.textContent = '🛡️ الدرع نشط! قفا على الزرين لكسره';
+                    badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-purple-600/90 text-purple-100 animate-pulse';
+                } else {
+                    badge.textContent = '💥 الدرع مكسور! هاجماه الآن!';
+                    badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black';
+                }
+            }
+        }
+
+        function showEndScreen(isVictory) {
+            endModal.classList.remove('hidden');
+            const icon = document.getElementById('end-icon');
+            const title = document.getElementById('end-title');
+            const desc = document.getElementById('end-desc');
+
+            if (isVictory) {
+                icon.textContent = '🏆';
+                title.textContent = 'انتصار أسطوري!';
+                desc.textContent = 'بفضل تعاونكما وتنسيقكما الرائع، تمكنتما من تجاوز كل العقبات وهزيمة حارس القلعة المظلم!';
+            } else {
+                icon.textContent = '💀';
+                title.textContent = 'سقط الأبطال!';
+                desc.textContent = 'تغلبت عليكما قوى الظلام هذه المرة. حاولا مجدداً وغطيا ظهر بعضكما البعض!';
+            }
+        }
+
+        // ==========================================
+        // 7. الرسم والتصميم البصري (2D Modern Graphics)
+        // ==========================================
+        function drawWorld() {
+            const w = canvas.width;
+            const h = canvas.height;
+
+            // تتبع الكاميرا للاعب المحلي بسلاسة
+            const me = getMyPlayer();
+            const targetCamX = Math.max(0, Math.min(WORLD_WIDTH - w, me.x - w * 0.42));
+            const targetCamY = Math.max(0, Math.min(WORLD_HEIGHT - h, me.y - h * 0.58));
+            gameState.cameraX += (targetCamX - gameState.cameraX) * 0.1;
+            gameState.cameraY += (targetCamY - gameState.cameraY) * 0.1;
+
+            let shakeX = 0, shakeY = 0;
+            if (gameState.shake > 0) {
+                shakeX = (Math.random() - 0.5) * gameState.shake;
+                shakeY = (Math.random() - 0.5) * gameState.shake;
+                gameState.shake *= 0.85;
+                if (gameState.shake < 0.5) gameState.shake = 0;
+            }
+
+            // خلفية متدرجة للسماء الليلية الساحرة
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+            skyGrad.addColorStop(0, '#090d16');
+            skyGrad.addColorStop(0.5, '#1e1b4b');
+            skyGrad.addColorStop(1, '#311042');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            // جبال خلفية بتأثير Parallax
+            ctx.fillStyle = '#131629';
+            for (let i = 0; i < 10; i++) {
+                const mx = i * 480 - (gameState.cameraX * 0.25);
+                ctx.beginPath();
+                ctx.moveTo(mx, h);
+                ctx.lineTo(mx + 240, h - 340);
+                ctx.lineTo(mx + 480, h);
+                ctx.fill();
+            }
+
+            ctx.save();
+            ctx.translate(-gameState.cameraX + shakeX, -gameState.cameraY + shakeY);
+
+            // رسم الحمم البركانية المتوهجة
+            lavaZones.forEach(lava => {
+                const lavaGrad = ctx.createLinearGradient(0, lava.y, 0, lava.y + lava.h);
+                lavaGrad.addColorStop(0, '#fb923c');
+                lavaGrad.addColorStop(0.3, '#ef4444');
+                lavaGrad.addColorStop(1, '#7f1d1d');
+                ctx.fillStyle = lavaGrad;
+                ctx.fillRect(lava.x, lava.y, lava.w, lava.h);
+            });
+
+            // رسم المنصات الثابتة
+            staticPlatforms.forEach(plat => {
+                if (plat.type === 'ground' || plat.type === 'boss_arena') {
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+                    // طبقة عشب/حجر علوي مضيء
+                    ctx.fillStyle = plat.type === 'boss_arena' ? '#be123c' : '#10b981';
+                    ctx.fillRect(plat.x, plat.y, plat.w, 12);
+                } else {
+                    ctx.fillStyle = '#475569';
+                    ctx.beginPath();
+                    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 8);
+                    ctx.fill();
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillRect(plat.x + 4, plat.y, plat.w - 8, 5);
+                }
+            });
+
+            // رسم الجسور والبوابات التعاونية
+            dynamicObstacles.forEach(obs => {
+                const isOpen = gameState.switches[obs.trigger]?.active;
+                if (obs.type === 'bridge') {
+                    if (isOpen) {
+                        ctx.fillStyle = '#22c55e';
+                        ctx.beginPath();
+                        ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 6);
+                        ctx.fill();
+                    } else {
+                        ctx.strokeStyle = 'rgba(34, 197, 94, 0.35)';
+                        ctx.setLineDash([8, 8]);
+                        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+                        ctx.setLineDash([]);
+                    }
+                } else if (obs.type === 'gate') {
+                    if (!isOpen) {
+                        ctx.fillStyle = '#a855f7';
+                        ctx.beginPath();
+                        ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 6);
+                        ctx.fill();
+                        // قضبان البوابة
+                        ctx.fillStyle = '#e9d5ff';
+                        ctx.fillRect(obs.x + 12, obs.y + 10, 10, obs.h - 20);
+                    }
+                }
+            });
+
+            // رسم الأزرار الأرضية التعاونية
+            Object.values(gameState.switches).forEach(sw => {
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(sw.x - 4, sw.y + 10, sw.w + 8, 8);
+                ctx.fillStyle = sw.active ? '#4ade80' : '#f43f5e';
+                const offset = sw.active ? 6 : 0;
+                ctx.beginPath();
+                ctx.roundRect(sw.x, sw.y + offset, sw.w, sw.h - offset, 5);
+                ctx.fill();
+
+                // نص توضيحي فوق الزر
+                ctx.fillStyle = '#e2e8f0';
+                ctx.font = 'bold 13px Cairo';
+                ctx.textAlign = 'center';
+                ctx.fillText(sw.label, sw.x + sw.w / 2, sw.y - 12);
+            });
+
+            // لافتات إرشادية داخل العالم
+            drawSign(260, 645, 'اضغط الزر الأخضر لفتح الجسر لصديقك ➔');
+            drawSign(1180, 645, 'تعاونوا: أحدكم يصعد للزر والآخر يعبر البوابة ⬆');
+            drawSign(2560, 645, '⚠️ ساحة الوحش: قفا على الزرين معاً لكسر درعه!');
+
+            // رسم الوحش العملاق
+            const boss = gameState.boss;
+            if (boss.hp > 0) {
+                ctx.save();
+                ctx.translate(boss.x + boss.w / 2, boss.y + boss.h / 2);
+                if (boss.hitFlash > 0) ctx.filter = 'brightness(2.5)';
+
+                // جسم الوحش
+                ctx.fillStyle = '#4c0519';
+                ctx.beginPath();
+                ctx.roundRect(-boss.w / 2, -boss.h / 2, boss.w, boss.h, 24);
+                ctx.fill();
+
+                // قرون الوحش
+                ctx.fillStyle = '#fbbf24';
+                ctx.beginPath();
+                ctx.moveTo(-45, -boss.h / 2);
+                ctx.lineTo(-65, -boss.h / 2 - 35);
+                ctx.lineTo(-20, -boss.h / 2);
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(45, -boss.h / 2);
+                ctx.lineTo(65, -boss.h / 2 - 35);
+                ctx.lineTo(20, -boss.h / 2);
+                ctx.fill();
+
+                // عيون الوحش المتوهجة
+                ctx.fillStyle = '#f43f5e';
+                const eyeShift = boss.facing * 12;
+                ctx.beginPath();
+                ctx.arc(-20 + eyeShift, -30, 11, 0, Math.PI * 2);
+                ctx.arc(20 + eyeShift, -30, 11, 0, Math.PI * 2);
+                ctx.fill();
+
+                // درع الطاقة السحري حول الوحش
+                if (boss.shielded) {
+                    ctx.strokeStyle = 'rgba(168, 85, 247, 0.85)';
+                    ctx.lineWidth = 6;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 105, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // رسم اللاعبين
+            drawCharacter(gameState.p1, 'لاعب 1', '#06b6d4', '#cffafe');
+            if (gameState.p2Joined || playerRole === 'p2') {
+                drawCharacter(gameState.p2, 'لاعب 2', '#f59e0b', '#fef3c7');
+            }
+
+            // رسم المقذوفات
+            gameState.projectiles.forEach(proj => {
+                ctx.fillStyle = proj.color;
+                ctx.beginPath();
+                ctx.roundRect(proj.x, proj.y, proj.w, proj.h, 8);
+                ctx.fill();
+            });
+
+            // رسم الجزيئات البصرية
+            gameState.particles.forEach(pt => {
+                ctx.fillStyle = pt.color;
+                ctx.globalAlpha = Math.max(0, pt.life / 35);
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            });
+
+            ctx.restore();
+        }
+
+        function drawSign(x, y, text) {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+            ctx.beginPath();
+            ctx.roundRect(x - 140, y - 24, 280, 32, 10);
+            ctx.fill();
+            ctx.fillStyle = '#fde047';
+            ctx.font = 'bold 13px Cairo';
+            ctx.textAlign = 'center';
+            ctx.fillText(text, x, y - 4);
+        }
+
+        function drawCharacter(p, label, primaryColor, visorColor) {
+            ctx.save();
+            if (p.invuln > 0 && Math.floor(p.invuln / 4) % 2 === 0) {
+                ctx.globalAlpha = 0.45;
+            }
+            if (p.hp <= 0) {
+                // وضع السقوط (بانتظار الإنعاش)
+                ctx.translate(p.x + p.w / 2, p.y + p.h - 12);
+                ctx.rotate(Math.PI / 2);
+                ctx.fillStyle = '#64748b';
+                ctx.beginPath();
+                ctx.roundRect(-15, -25, 30, 50, 10);
+                ctx.fill();
+                ctx.restore();
+                ctx.fillStyle = '#f87171';
+                ctx.font = 'bold 13px Cairo';
+                ctx.textAlign = 'center';
+                ctx.fillText('🆘 اقترب للإنعاش!', p.x + p.w / 2, p.y + 10);
+                return;
+            }
+
+            // جسم البطل
+            ctx.fillStyle = primaryColor;
+            ctx.beginPath();
+            ctx.roundRect(p.x, p.y, p.w, p.h, 12);
+            ctx.fill();
+
+            // قناع الوجه / العينان
+            ctx.fillStyle = visorColor;
+            const visorX = p.facing === 1 ? p.x + 16 : p.x + 4;
+            ctx.beginPath();
+            ctx.roundRect(visorX, p.y + 12, 22, 14, 6);
+            ctx.fill();
+
+            // الاسم فوق اللاعب
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 13px Cairo';
+            ctx.textAlign = 'center';
+            ctx.fillText(label, p.x + p.w / 2, p.y - 10);
+            ctx.restore();
+        }
+
+        // ==========================================
+        // 8. المزامنة السحابية الفورية (Firestore)
+        // ==========================================
+        function getRoomDocRef(id) {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'coop_rooms', id);
+        }
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 4; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        async function createNewRoom() {
+            if (!currentUser) return;
+            const newCode = generateRoomCode();
+            roomId = newCode;
+            playerRole = 'p1';
+
+            const initialData = {
+                createdAt: Date.now(),
+                p1Uid: currentUser.uid,
+                p2Uid: null,
+                p2Joined: false,
+                status: 'playing',
+                p1: { x: 120, y: 600, vx: 0, vy: 0, hp: 100, facing: 1 },
+                p2: { x: 180, y: 600, vx: 0, vy: 0, hp: 100, facing: 1 },
+                switches: { bridge1: false, gate1: false, bossLeft: false, bossRight: false },
+                boss: { x: 3020, hp: 300, shielded: true, active: false, facing: -1 },
+                lastAttack: null
+            };
+
+            try {
+                await setDoc(getRoomDocRef(roomId), initialData);
+                enterGameSession(true);
+            } catch (err) {
+                console.error("فشل إنشاء الغرفة:", err);
+                showToast('حدث خطأ أثناء إنشاء الغرفة، حاول مجدداً', '❌');
+            }
+        }
+
+        async function joinExistingRoom(codeInput) {
+            if (!currentUser) return;
+            const cleanCode = codeInput.trim().toUpperCase();
+            if (cleanCode.length < 4) {
+                showToast('يرجى إدخال كود غرفة صحيح مكون من 4 أحرف', '⚠️');
+                return;
+            }
+
+            try {
+                const docRef = getRoomDocRef(cleanCode);
+                const snap = await getDoc(docRef);
+                if (!snap.exists()) {
+                    showToast('لم يتم العثور على غرفة بهذا الكود!', '🔍');
+                    return;
+                }
+
+                roomId = cleanCode;
+                playerRole = 'p2';
+                gameState.p2Joined = true;
+
+                await updateDoc(docRef, {
+                    p2Uid: currentUser.uid,
+                    p2Joined: true
+                });
+
+                enterGameSession(false);
+                showToast('تم الانضمام لغرفة صديقك بنجاح!', '🎉');
+            } catch (err) {
+                console.error("فشل الانضمام:", err);
+                showToast('تعذر الانضمام للغرفة، تحقق من الكود', '❌');
+            }
+        }
+
+        function enterGameSession(isHost) {
+            gameState.status = 'playing';
+            lobbyScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+
+            // إظهار أزرار اللمس على الشاشات الصغيرة أو اللمسية
+            if ('ontouchstart' in window || window.innerWidth < 900) {
+                touchControls.classList.remove('hidden');
+            }
+
+            document.getElementById('hud-room-code').textContent = roomId;
+            document.getElementById('display-room-code').textContent = roomId;
+
+            if (isHost) {
+                document.getElementById('p1-you-badge').classList.remove('hidden');
+                waitingModal.classList.remove('hidden');
+            } else {
+                document.getElementById('p2-you-badge').classList.remove('hidden');
+            }
+
+            // الاستماع الفوري لتحديثات الغرفة
+            if (roomUnsubscribe) roomUnsubscribe();
+            roomUnsubscribe = onSnapshot(getRoomDocRef(roomId), (snapshot) => {
+                if (!snapshot.exists()) return;
+                const data = snapshot.data();
+
+                if (data.p2Joined && !gameState.p2Joined) {
+                    gameState.p2Joined = true;
+                    waitingModal.classList.add('hidden');
+                    showToast('انضم صديقك إلى المغامرة الآن!', '🤝');
+                    playSound('switch');
+                }
+
+                // استقبال بيانات الصديق
+                if (playerRole === 'p1' && data.p2) {
+                    gameState.p2.x += (data.p2.x - gameState.p2.x) * 0.45;
+                    gameState.p2.y += (data.p2.y - gameState.p2.y) * 0.45;
+                    gameState.p2.facing = data.p2.facing;
+                    if (data.p2.hp !== undefined) gameState.p2.hp = data.p2.hp;
+                } else if (playerRole === 'p2') {
+                    if (data.p1) {
+                        gameState.p1.x += (data.p1.x - gameState.p1.x) * 0.45;
+                        gameState.p1.y += (data.p1.y - gameState.p1.y) * 0.45;
+                        gameState.p1.facing = data.p1.facing;
+                        gameState.p1.hp = data.p1.hp;
+                    }
+                    if (data.p2 && data.p2.hp !== undefined) {
+                        gameState.p2.hp = data.p2.hp;
+                    }
+                    if (data.switches) {
+                        gameState.switches.bridge1.active = data.switches.bridge1;
+                        gameState.switches.gate1.active = data.switches.gate1;
+                        gameState.switches.bossLeft.active = data.switches.bossLeft;
+                        gameState.switches.bossRight.active = data.switches.bossRight;
+                    }
+                    if (data.boss) {
+                        gameState.boss.x = data.boss.x;
+                        gameState.boss.hp = data.boss.hp;
+                        gameState.boss.shielded = data.boss.shielded;
+                        gameState.boss.active = data.boss.active;
+                        gameState.boss.facing = data.boss.facing;
+                        if (data.boss.active) {
+                            document.getElementById('boss-hud').classList.remove('hidden');
+                        }
+                    }
+                    if (data.status && data.status !== gameState.status) {
+                        gameState.status = data.status;
+                        if (data.status === 'victory') showEndScreen(true);
+                        if (data.status === 'gameover') showEndScreen(false);
+                    }
+                }
+
+                // استقبال هجمات الصديق لرسم مقذوفاته
+                if (data.lastAttack && data.lastAttack.owner !== playerRole && data.lastAttack.id !== lastReceivedAttackId) {
+                    lastReceivedAttackId = data.lastAttack.id;
+                    gameState.projectiles.push({
+                        owner: data.lastAttack.owner,
+                        x: data.lastAttack.x,
+                        y: data.lastAttack.y,
+                        vx: data.lastAttack.vx,
+                        vy: 0,
+                        w: 26,
+                        h: 14,
+                        life: 45,
+                        color: data.lastAttack.owner === 'p1' ? '#38bdf8' : '#fb923c'
+                    });
+                }
+            }, (error) => {
+                console.error("خطأ في المزامنة:", error);
+            });
+        }
+
+        let lastReceivedAttackId = null;
+
+        async function syncAttackEvent(proj) {
+            if (!currentUser || !roomId) return;
+            try {
+                await updateDoc(getRoomDocRef(roomId), {
+                    lastAttack: {
+                        id: Date.now() + Math.random(),
+                        owner: proj.owner,
+                        x: proj.x,
+                        y: proj.y,
+                        vx: proj.vx
+                    }
+                });
+            } catch (e) {}
+        }
+
+        async function syncStateToCloud() {
+            if (!currentUser || !roomId || gameState.status === 'lobby') return;
+            const now = Date.now();
+            if (now - lastSyncTime < SYNC_INTERVAL) return;
+            lastSyncTime = now;
+
+            try {
+                const docRef = getRoomDocRef(roomId);
+                if (playerRole === 'p1') {
+                    await updateDoc(docRef, {
+                        status: gameState.status,
+                        p1: {
+                            x: Math.round(gameState.p1.x),
+                            y: Math.round(gameState.p1.y),
+                            hp: gameState.p1.hp,
+                            facing: gameState.p1.facing
+                        },
+                        'p2.hp': gameState.p2.hp,
+                        switches: {
+                            bridge1: gameState.switches.bridge1.active,
+                            gate1: gameState.switches.gate1.active,
+                            bossLeft: gameState.switches.bossLeft.active,
+                            bossRight: gameState.switches.bossRight.active
+                        },
+                        boss: {
+                            x: Math.round(gameState.boss.x),
+                            hp: gameState.boss.hp,
+                            shielded: gameState.boss.shielded,
+                            active: gameState.boss.active,
+                            facing: gameState.boss.facing
+                        }
+                    });
+                } else if (playerRole === 'p2') {
+                    await updateDoc(docRef, {
+                        p2: {
+                            x: Math.round(gameState.p2.x),
+                            y: Math.round(gameState.p2.y),
+                            hp: gameState.p2.hp,
+                            facing: gameState.p2.facing
+                        }
+                    });
+                }
+            } catch (err) {
+                // تجاهل التحديثات المتداخلة السريعة
+            }
+        }
+
+        // ==========================================
+        // 9. حلقة اللعبة الرئيسية (Game Loop)
+        // ==========================================
+        function gameLoop() {
+            if (gameState.status === 'playing') {
+                updateMyPhysics();
+                if (playerRole === 'p1') {
+                    updateSharedLogic();
+                } else {
+                    // تحديث محلي للمقذوفات للضيف لسلاسة العرض
+                    for (let i = gameState.projectiles.length - 1; i >= 0; i--) {
+                        const p = gameState.projectiles[i];
+                        p.x += p.vx;
+                        p.life--;
+                        if (p.life <= 0) gameState.projectiles.splice(i, 1);
+                    }
+                }
+                updateParticles();
+                updateHUD();
+                syncStateToCloud();
+            }
+            drawWorld();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ==========================================
+        // 10. تهيئة الأحداث عند تحميل الصفحة
+        // ==========================================
+        document.getElementById('create-room-btn').addEventListener('click', () => {
+            initAudio();
+            createNewRoom();
+        });
+
+        document.getElementById('join-room-btn').addEventListener('click', () => {
+            initAudio();
+            const code = document.getElementById('join-code-input').value;
+            joinExistingRoom(code);
+        });
+
+        document.getElementById('start-solo-practice-btn').addEventListener('click', () => {
+            waitingModal.classList.add('hidden');
+        });
+
+        document.getElementById('copy-link-btn').addEventListener('click', () => {
+            const url = new URL(window.location.href);
+            url.searchParams.set('room', roomId);
+            copyToClipboard(url.toString(), 'تم نسخ رابط الدعوة! أرسله لصديقك الآن');
+        });
+
+        document.getElementById('copy-code-btn').addEventListener('click', () => {
+            copyToClipboard(roomId, 'تم نسخ كود الغرفة: ' + roomId);
+        });
+
+        document.getElementById('copy-room-hud-btn').addEventListener('click', () => {
+            const url = new URL(window.location.href);
+            url.searchParams.set('room', roomId);
+            copyToClipboard(url.toString(), 'تم نسخ رابط الغرفة (' + roomId + ')!');
+        });
+
+        document.getElementById('sound-toggle-btn').addEventListener('click', (e) => {
+            soundEnabled = !soundEnabled;
+            e.target.textContent = soundEnabled ? '🔊' : '🔇';
+        });
+
+        document.getElementById('restart-game-btn').addEventListener('click', async () => {
+            endModal.classList.add('hidden');
+            gameState.p1.x = 120; gameState.p1.y = 600; gameState.p1.hp = 100;
+            gameState.p2.x = 180; gameState.p2.y = 600; gameState.p2.hp = 100;
+            gameState.boss.x = 3020; gameState.boss.hp = 300; gameState.boss.shielded = true; gameState.boss.active = false;
+            gameState.status = 'playing';
+            document.getElementById('boss-hud').classList.add('hidden');
+            if (playerRole === 'p1' && roomId) {
+                await updateDoc(getRoomDocRef(roomId), {
+                    status: 'playing',
+                    'p1.hp': 100,
+                    'p2.hp': 100,
+                    'boss.hp': 300,
+                    'boss.shielded': true,
+                    'boss.active': false
+                });
+            }
+        });
+
+        // بدء المصادقة أولاً قبل أي عملية في قاعدة البيانات
+        async function initApp() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                authStatus.textContent = '✅ متصل وجاهز للعب الجماعي أونلاين!';
+                authStatus.className = 'mb-5 text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/40 py-2 px-3 rounded-xl';
+                lobbyActions.classList.remove('opacity-50', 'pointer-events-none');
+
+                // التحقق مما إذا كان المستخدم قد فتح رابط دعوة يحتوي على ?room=XXXX
+                const params = new URLSearchParams(window.location.search);
+                const invitedRoom = params.get('room');
+                if (invitedRoom) {
+                    document.getElementById('join-code-input').value = invitedRoom.toUpperCase();
+                    showToast('تم اكتشاف دعوة لغرفة ' + invitedRoom.toUpperCase() + '! اضغط انضمام', '🎟️');
+                }
+            } catch (error) {
+                console.error("خطأ في المصادقة:", error);
+                authStatus.textContent = '⚠️ تعذر الاتصال بالخادم، يرجى تحديث الصفحة';
+                authStatus.className = 'mb-5 text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-500/40 py-2 px-3 rounded-xl';
+            }
+        }
+
+        window.onload = function () {
+            initApp();
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
